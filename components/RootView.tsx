@@ -20,9 +20,10 @@ interface RootViewProps {
         [key: string]: any;
     };
     style?: React.CSSProperties;
+    searchBar?: React.ReactNode;
 }
 
-const RootView: React.FC<RootViewProps> = ({ slug, onClose, onViewEntry, onViewClass, onViewRoot, onShowSettings, showToast, settings, style }) => {
+const RootView: React.FC<RootViewProps> = ({ slug, onClose, onViewEntry, onViewClass, onViewRoot, onShowSettings, showToast, settings, style, searchBar }) => {
     const { groupedRootsMap } = useCorpus();
 
     const rootEntries = useMemo(() => {
@@ -78,6 +79,7 @@ const RootView: React.FC<RootViewProps> = ({ slug, onClose, onViewEntry, onViewC
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto px-6 pb-24">
+                {searchBar && <div className="-mx-6">{searchBar}</div>}
                 {/* Root Display */}
                 <div className="mb-8 relative pl-6 mt-6">
                     <div className="absolute left-0 top-1 bottom-1 w-1 bg-[#cf8686] dark:bg-amber-400 rounded-full"></div>

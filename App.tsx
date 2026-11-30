@@ -10,6 +10,7 @@ import { useCorpus } from './components/CorpusContext';
 import { downloadFile, performSearch, matchesPosFilter, buildWordFormsLookupMap, isEmptyRoot, getFriendlyLabel, processFormsContextually, getCombinedCedVerbsMode, CombinedCedVerbsMode, ToneOrthography, TONE_ORTHOGRAPHY_OPTIONS, getToneOrthographySetting, getShowLengthInTranslitSetting, getTransliterationStyleSetting, parseRoleTaggedSegmentation, projectToneOrLengthOntoSegments, renderSegmentedSurface } from './utils';
 import { SentenceCard } from './components/SentenceCard';
 import WidgetsTab from './components/WidgetsTab';
+import { getAllWidgets, WIDGETS_UPDATED_EVENT } from './widgetUtils';
 
 import { usePackageManager } from './components/PackageManagerContext';
 import ListsTab, { ListData } from './components/ListsTab';
@@ -49,6 +50,7 @@ const DEFAULT_SETTINGS = {
     dictionaryLevel: 'default' as 'basic' | 'default' | 'linguist',
     miniConjugationsColumns: 2 as 1 | 2,
     hideCustomization: false,
+    showWidgetsTab: false,
 };
 
 const REQUIRED_LIST_ORDER_KEYS = [
@@ -89,6 +91,7 @@ function normalizeSettings(parsed: any): typeof DEFAULT_SETTINGS {
         ...parsed,
         dictionaryLevel: ['basic', 'default', 'linguist'].includes(parsed.dictionaryLevel) ? parsed.dictionaryLevel : 'default',
         hideCustomization: typeof parsed.hideCustomization === 'boolean' ? parsed.hideCustomization : false,
+        showWidgetsTab: typeof parsed.showWidgetsTab === 'boolean' ? parsed.showWidgetsTab : false,
         englishConjugations: parsed.englishConjugations !== false,
         searchLangs: combinedLangs,
         searchScopes: { ...DEFAULT_SETTINGS.searchScopes, ...(isPlainObject(parsed.searchScopes) ? parsed.searchScopes : {}) }
@@ -171,6 +174,27 @@ function App() {
     const [showFeedbackModal, setShowFeedbackModal] = useState(false);
     const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
     const [showSearchSettingsPopover, setShowSearchSettingsPopover] = useState(false);
+    const [widgetCount, setWidgetCount] = useState(0);
+
+    useEffect(() => {
+        let active = true;
+        const refreshWidgetCount = async () => {
+            try {
+                const all = await getAllWidgets();
+                if (active) setWidgetCount(all.length);
+            } catch {
+                if (active) setWidgetCount(0);
+            }
+        };
+        refreshWidgetCount();
+        window.addEventListener(WIDGETS_UPDATED_EVENT, refreshWidgetCount);
+        return () => {
+            active = false;
+            window.removeEventListener(WIDGETS_UPDATED_EVENT, refreshWidgetCount);
+        };
+    }, [packages]);
+
+    const shouldShowWidgetsTab = widgetCount > 0 || Boolean(settings?.showWidgetsTab);
 
     const handleCloseTutorial = () => {
         setShowTutorialModal(false);
@@ -184,6 +208,12 @@ function App() {
             setActiveTab('search');
         }
     }, [settings?.hideCustomization, activeTab]);
+
+    useEffect(() => {
+        if (!shouldShowWidgetsTab && activeTab === 'widgets') {
+            setActiveTab('search');
+        }
+    }, [shouldShowWidgetsTab, activeTab]);
 
     // Auth & Cloud Sync State
     const { user, syncLibraryToCloud, loadAndMergeCloudData, showAuthModal, setShowAuthModal } = useAuth();
@@ -2326,14 +2356,373 @@ function App() {
         );
     }
 
+    const handleSearchBarSubmit = (e?: React.KeyboardEvent<HTMLInputElement>) => {
+        const term = inputValue;
+        setQuery(term);
+        if (term.trim()) addToHistory(term.trim());
+        if (navStack.length > 0) {
+            setNavStack([]);
+            updateUrlAndHistory([], 'push');
+        }
+        setActiveTab('search');
+        setShowSearchSettingsPopover(false);
+        if (e?.currentTarget) {
+            e.currentTarget.blur();
+        }
+    };
+
+    const persistentSearchBar = (
+        <div className="p-4 bg-[#F9F7F7] dark:bg-slate-950 shrink-0">
+            <div className="relative">
+                <div className="absolute left-3 top-3.5 text-slate-400 pointer-events-none"><Search size={20} /></div>
+                <input
+                    type="text"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-3 pl-10 pr-20 text-lg shadow-sm outline-none font-noto-serif text-slate-800 dark:text-slate-100"
+                    placeholder={settings.enableRegex ? "Regex Search..." : "Search..."}
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleSearchBarSubmit(e); }}
+                />
+                <div className="absolute right-3 top-2.5 flex items-center gap-1">
+                    {inputValue ? (
+                        <button
+                            onClick={() => { setInputValue(''); setQuery(''); }}
+                            className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                            title="Clear search"
+                        >
+                            <X size={18} />
+                        </button>
+                    ) : null}
+                    <button
+                        onClick={() => setShowSearchSettingsPopover(!showSearchSettingsPopover)}
+                        className={`p-1.5 rounded-lg transition-colors flex items-center justify-center ${showSearchSettingsPopover ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                        title="Search Settings"
+                    >
+                        <Sliders size={18} />
+                    </button>
+                </div>
+            </div>
+            {showSearchSettingsPopover && (
+                <div className="mt-2 p-4 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 space-y-4 animate-fade-in z-30 max-h-[calc(100vh-215px)] overflow-y-auto">
+                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                        <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <Sliders size={14} /> Search Options
+                        </h3>
+                        <button
+                            onClick={() => setShowSearchSettingsPopover(false)}
+                            className="text-xs text-amber-600 dark:text-amber-400 hover:underline font-medium"
+                        >
+                            Done
+                        </button>
+                    </div>
+
+                    {/* Search Mode (Dictionary vs Sentences) */}
+                    <div>
+                        <h4 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Search Mode</h4>
+                        <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-lg flex text-sm font-medium">
+                            <button
+                                onClick={() => setSearchScope('dictionary')}
+                                className={`flex-1 py-1.5 rounded-md transition-all text-center ${searchScope === 'dictionary' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-slate-100 font-bold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                            >
+                                Dictionary
+                            </button>
+                            <button
+                                onClick={() => setSearchScope('sentences')}
+                                className={`flex-1 py-1.5 rounded-md transition-all text-center ${searchScope === 'sentences' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-slate-100 font-bold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                            >
+                                Sentences
+                            </button>
+                        </div>
+                    </div>
+
+                    <hr className="border-slate-100 dark:border-slate-800" />
+
+                    {/* Filter Data Sources */}
+                    <div>
+                        <button
+                            onClick={() => setShowFilters(!showFilters)}
+                            className="w-full flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide transition-colors"
+                        >
+                            <span className="flex items-center gap-2"><Filter size={14} className="text-amber-600 dark:text-amber-400" /> Filter Sources</span>
+                            {showFilters ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
+                        </button>
+
+                        {showFilters && (
+                            <div className="mt-2 p-3 bg-slate-50/50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-700 flex flex-col gap-2 max-h-56 overflow-y-auto shadow-inner">
+                                {/* Dictionary Sources */}
+                                {searchScope === 'dictionary' && availableSources.map(src => {
+                                    const isLinguist = settings?.dictionaryLevel === 'linguist';
+                                    const isCed = src.code.toLowerCase() === 'ced';
+                                    const isDisabled = isLinguist && !isCed;
+
+                                    if (src.code === 'Other') {
+                                        return (
+                                            <div key="OtherGroup" className={`flex flex-col ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}>
+                                                <div className="flex items-center justify-between p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
+                                                    <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer flex-1">
+                                                        <div onClick={(e) => { if (isDisabled) return; e.preventDefault(); toggleAllSmallSources(); }} className="w-4 h-4 rounded border border-slate-300 dark:border-slate-600 flex items-center justify-center bg-white dark:bg-slate-800 overflow-hidden">
+                                                            {otherGroupState === 'all' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Check size={12} className="text-white" /></div>}
+                                                            {otherGroupState === 'some' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Minus size={12} className="text-white" /></div>}
+                                                        </div>
+
+                                                        <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">...</span>
+                                                        <span className="font-bold text-slate-600 dark:text-slate-400">Other Sources</span>
+                                                        <span className="ml-auto text-xs text-slate-400 font-mono">({src.count})</span>
+                                                    </label>
+                                                    <button onClick={(e) => { if (isDisabled) return; e.preventDefault(); setExpandOthers(!expandOthers); }} className="p-1 ml-2 text-slate-400 hover:text-amber-600">
+                                                        {expandOthers ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                                    </button>
+                                                </div>
+
+                                                {expandOthers && (
+                                                    <div className="ml-8 mt-1 border-l-2 border-slate-200 dark:border-slate-700 pl-2 space-y-1">
+                                                        {expandedSmallSourcesDict.map(smallSrc => (
+                                                            <label key={smallSrc.code} className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    disabled={isDisabled}
+                                                                    checked={filters[smallSrc.code] !== false}
+                                                                    onChange={() => setFilters(prev => ({ ...prev, [smallSrc.code]: !prev[smallSrc.code] }))}
+                                                                    className="accent-amber-600 w-4 h-4 rounded"
+                                                                />
+                                                                <div className="flex-1 flex items-center min-w-0">
+                                                                    <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{smallSrc.code}</span>
+                                                                    <span className="truncate">{smallSrc.name}</span>
+                                                                    <span className="ml-auto text-[10px] text-slate-300 font-mono">({smallSrc.count})</span>
+                                                                </div>
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    }
+
+                                    return (
+                                        <label key={src.code} className={`flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded ${isDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}>
+                                            <input
+                                                type="checkbox"
+                                                disabled={isDisabled}
+                                                checked={filters[src.code] !== false}
+                                                onChange={() => setFilters(prev => ({ ...prev, [src.code]: !prev[src.code] }))}
+                                                className="accent-amber-600 w-4 h-4 rounded"
+                                            />
+                                            <div className="flex-1 flex items-center min-w-0">
+                                                <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{src.badge}</span>
+                                                <span className="truncate">{src.name}</span>
+                                                {isDisabled && <span className="ml-2 text-[10px] text-amber-600 dark:text-amber-400 font-semibold">(CED only in Linguist Mode)</span>}
+                                                <span className="ml-auto text-xs text-slate-400 font-mono">({src.count})</span>
+                                            </div>
+                                        </label>
+                                    );
+                                })}
+
+                                {/* Sentence Sources */}
+                                {searchScope === 'sentences' && (
+                                    <>
+                                        {availableSentenceSources.mainSources.map(src => {
+                                            if (src.code === 'other_group') {
+                                                return (
+                                                    <div key="other_group" className="flex flex-col">
+                                                        <div className="flex items-center justify-between p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
+                                                            <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer flex-1">
+                                                                <div onClick={(e) => { e.preventDefault(); toggleAllSentenceSmallSources(); }} className="w-4 h-4 rounded border border-slate-300 dark:border-slate-600 flex items-center justify-center bg-white dark:bg-slate-800 overflow-hidden">
+                                                                    {sentenceOtherGroupState === 'all' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Check size={12} className="text-white" /></div>}
+                                                                    {sentenceOtherGroupState === 'some' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Minus size={12} className="text-white" /></div>}
+                                                                </div>
+
+                                                                <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">...</span>
+                                                                <span className="font-bold text-slate-600 dark:text-slate-400">Other Sources</span>
+                                                                <span className="ml-auto text-xs text-slate-400 font-mono">({availableSentenceSources.otherSources.length})</span>
+                                                            </label>
+                                                            <button onClick={(e) => { e.preventDefault(); setExpandedSmallSources(!expandedSmallSources); }} className="p-1 ml-2 text-slate-400 hover:text-amber-600">
+                                                                {expandedSmallSources ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                                            </button>
+                                                        </div>
+
+                                                        {expandedSmallSources && (
+                                                            <div className="ml-8 mt-1 border-l-2 border-slate-200 dark:border-slate-700 pl-2 space-y-1">
+                                                                {availableSentenceSources.otherSources.map(smallSrc => (
+                                                                    <label key={smallSrc.code} className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={sentenceFilters[smallSrc.code] !== false}
+                                                                            onChange={() => setSentenceFilters(prev => ({ ...prev, [smallSrc.code]: !prev[smallSrc.code] }))}
+                                                                            className="accent-amber-600 w-4 h-4 rounded"
+                                                                        />
+                                                                        <div className="flex-1 flex items-center min-w-0">
+                                                                            <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{smallSrc.code}</span>
+                                                                            <span className="truncate">{smallSrc.name.replace(`[${smallSrc.code}] `, '')}</span>
+                                                                            <span className="ml-auto text-[10px] text-slate-300 font-mono">({smallSrc.count})</span>
+                                                                        </div>
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            }
+
+                                            return (
+                                                <label key={src.code} className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
+                                                    <input type="checkbox" checked={sentenceFilters[src.code] !== false} onChange={() => setSentenceFilters(prev => ({ ...prev, [src.code]: !prev[src.code] }))} className="accent-amber-600 w-4 h-4 rounded" />
+                                                    <div className="flex-1 flex items-center min-w-0">
+                                                        <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{src.badge}</span>
+                                                        <span className="truncate">{src.name}</span>
+                                                        <span className="ml-auto text-xs text-slate-400 font-mono">({src.count})</span>
+                                                    </div>
+                                                </label>
+                                            )
+                                        })}
+                                    </>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <hr className="border-slate-100 dark:border-slate-800" />
+
+                    {/* Search Languages */}
+                    <div>
+                        <h4 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Search Languages</h4>
+                        <div className="grid grid-cols-3 gap-1.5">
+                            {[
+                                { k: 'syllabary', l: 'ᏣᎳᎩ (Syllabary)' },
+                                { k: 'translit', l: 'Jalagi (Translit)' },
+                                { k: 'english', l: 'English' }
+                            ].map(opt => (
+                                <label key={opt.k} className="flex items-center justify-between cursor-pointer p-1.5 rounded hover:bg-slate-50 dark:hover:bg-slate-800 text-sm">
+                                    <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{opt.l}</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.searchLangs[opt.k]}
+                                        onChange={() => setSettings(s => ({
+                                            ...s,
+                                            searchLangs: { ...s.searchLangs, [opt.k]: !s.searchLangs[opt.k] }
+                                        }))}
+                                        className="accent-amber-600 w-4 h-4 rounded cursor-pointer"
+                                    />
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+
+                    <hr className="border-slate-100 dark:border-slate-800" />
+
+                    {/* Search Scope */}
+                    <div>
+                        <h4 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Search Scope</h4>
+                        <div className="grid grid-cols-2 gap-1.5">
+                            {[
+                                { k: 'main', l: 'Main Entry' },
+                                { k: 'otherForms', l: 'Other Word Forms' },
+                                { k: 'roots', l: 'Roots' },
+                                { k: 'sentences', l: 'Sentences' },
+                                { k: 'notes', l: 'Notes' }
+                            ].map(opt => (
+                                <label key={opt.k} className="flex items-center justify-between cursor-pointer p-1.5 rounded hover:bg-slate-50 dark:hover:bg-slate-800 text-sm">
+                                    <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{opt.l}</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.searchScopes[opt.k]}
+                                        onChange={() => setSettings(s => ({
+                                            ...s,
+                                            searchScopes: { ...s.searchScopes, [opt.k]: !s.searchScopes[opt.k] }
+                                        }))}
+                                        className="accent-amber-600 w-4 h-4 rounded cursor-pointer"
+                                    />
+                                </label>
+                            ))}
+                        </div>
+                    </div>
+
+                    <hr className="border-slate-100 dark:border-slate-800" />
+
+                    {/* Part of Speech & Search Toggles */}
+                    <div className="space-y-3">
+                        <div>
+                            <label className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 block">Filter by Part of Speech</label>
+                            <select
+                                value={posFilter}
+                                onChange={(e) => setPosFilter(e.target.value)}
+                                className="w-full p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs outline-none"
+                            >
+                                {uniquePoS.map(pos => <option key={pos} value={pos}>{pos}</option>)}
+                            </select>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1">
+                            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Show Part of Speech</span>
+                            <button
+                                onClick={() => setSettings(s => ({ ...s, showPosInLists: !s.showPosInLists }))}
+                                className={`transition-colors ${settings.showPosInLists ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'}`}
+                            >
+                                {settings.showPosInLists ? <ToggleRight size={24} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={24} />}
+                            </button>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1">
+                            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Regex Search</span>
+                            <button
+                                onClick={() => setSettings(s => ({ ...s, enableRegex: !s.enableRegex }))}
+                                className={`transition-colors ${settings.enableRegex ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'}`}
+                                title="Toggle regex searching"
+                            >
+                                {settings.enableRegex ? <ToggleRight size={24} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={24} />}
+                            </button>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1">
+                            <div>
+                                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 block">English Conjugations</span>
+                                <span className="text-[10px] text-slate-400 dark:text-slate-500 block">Match sister verb forms (e.g. see, saw, seen)</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSettings(s => ({ ...s, englishConjugations: s.englishConjugations === false ? true : false }))}
+                                className={`transition-colors ${(settings.englishConjugations !== false) ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'}`}
+                                title="Toggle English verb conjugation matching"
+                            >
+                                {(settings.englishConjugations !== false) ? <ToggleRight size={24} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={24} />}
+                            </button>
+                        </div>
+
+                        <div className="pt-2 text-center border-t border-slate-100 dark:border-slate-800">
+                            <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Searchable Entries</div>
+                            <div className="text-xs font-bold text-slate-500 dark:text-slate-400">{searchableCount}</div>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+
+    const handleLogoClick = () => {
+        if (navStack.length > 0) {
+            setNavStack([]);
+            updateUrlAndHistory([], 'push');
+        }
+        setInputValue('');
+        setQuery('');
+        setShowSearchSettingsPopover(false);
+        setActiveTab('search');
+    };
+
     return (
         <div className="h-full h-[100dvh] w-full bg-[#F9F7F7] dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans flex flex-col overflow-hidden relative">
             <RainbowGradient />
             {!selectedEntry && !activeWidgetName && activeTab === 'search' && (
                 <header className="bg-[#af615d] dark:bg-slate-900 px-4 border-b border-slate-200 dark:border-slate-800 shadow-sm z-10 flex items-center justify-between shrink-0 h-12">
-                    <h1 className="flex items-center gap-2 min-w-0">
-                        <img src={logoImg} alt="Higoliya" className="h-10 w-10 rounded-lg object-contain shrink-0" />
-                        <span className="text-xs font-sans font-medium text-white/80 dark:text-slate-400 tracking-wide shrink-0">(BETA)</span>
+                    <h1 className="flex items-center min-w-0">
+                        <button
+                            type="button"
+                            onClick={handleLogoClick}
+                            className="flex items-center gap-2 min-w-0 rounded-lg hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer focus:outline-none"
+                            title="Return to Search"
+                        >
+                            <img src={logoImg} alt="Higoliya" className="h-10 w-10 rounded-lg object-contain shrink-0" />
+                            <span className="text-xs font-sans font-medium text-white/80 dark:text-slate-400 tracking-wide shrink-0">(BETA)</span>
+                        </button>
                     </h1>
                     <div className="flex items-center gap-1.5 shrink-0">
                         <UserAuthButton />
@@ -2347,329 +2736,7 @@ function App() {
                 <>
                         {activeTab === 'search' && (
                             <div className="flex flex-col h-full">
-                                <div className="p-4 bg-[#F9F7F7] dark:bg-slate-950">
-                                    <div className="relative">
-                                        <div className="absolute left-3 top-3.5 text-slate-400 pointer-events-none"><Search size={20} /></div>
-                                        <input
-                                            type="text"
-                                            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-3 pl-10 pr-20 text-lg shadow-sm outline-none font-noto-serif text-slate-800 dark:text-slate-100"
-                                            placeholder={settings.enableRegex ? "Regex Search..." : "Search..."}
-                                            value={inputValue}
-                                            onChange={(e) => setInputValue(e.target.value)}
-                                            onKeyDown={(e) => { if (e.key === 'Enter') addToHistory(query); }}
-                                        />
-                                        <div className="absolute right-3 top-2.5 flex items-center gap-1">
-                                            {inputValue ? (
-                                                <button
-                                                    onClick={() => { setInputValue(''); setQuery(''); }}
-                                                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                                                    title="Clear search"
-                                                >
-                                                    <X size={18} />
-                                                </button>
-                                            ) : null}
-                                            <button
-                                                onClick={() => setShowSearchSettingsPopover(!showSearchSettingsPopover)}
-                                                className={`p-1.5 rounded-lg transition-colors flex items-center justify-center ${showSearchSettingsPopover ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                                                title="Search Settings"
-                                            >
-                                                <Sliders size={18} />
-                                            </button>
-                                        </div>
-                                    </div>
-                                    {showSearchSettingsPopover && (
-                                        <div className="mt-2 p-4 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 space-y-4 animate-fade-in z-30 max-h-[calc(100vh-215px)] overflow-y-auto">
-                                            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                                                <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                                                    <Sliders size={14} /> Search Options
-                                                </h3>
-                                                <button
-                                                    onClick={() => setShowSearchSettingsPopover(false)}
-                                                    className="text-xs text-amber-600 dark:text-amber-400 hover:underline font-medium"
-                                                >
-                                                    Done
-                                                </button>
-                                            </div>
-
-                                            {/* Search Mode (Dictionary vs Sentences) */}
-                                            <div>
-                                                <h4 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Search Mode</h4>
-                                                <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-lg flex text-sm font-medium">
-                                                    <button
-                                                        onClick={() => setSearchScope('dictionary')}
-                                                        className={`flex-1 py-1.5 rounded-md transition-all text-center ${searchScope === 'dictionary' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-slate-100 font-bold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-                                                    >
-                                                        Dictionary
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setSearchScope('sentences')}
-                                                        className={`flex-1 py-1.5 rounded-md transition-all text-center ${searchScope === 'sentences' ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-slate-100 font-bold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
-                                                    >
-                                                        Sentences
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            <hr className="border-slate-100 dark:border-slate-800" />
-
-                                            {/* Filter Data Sources */}
-                                            <div>
-                                                <button
-                                                    onClick={() => setShowFilters(!showFilters)}
-                                                    className="w-full flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide transition-colors"
-                                                >
-                                                    <span className="flex items-center gap-2"><Filter size={14} className="text-amber-600 dark:text-amber-400" /> Filter Sources</span>
-                                                    {showFilters ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
-                                                </button>
-
-                                                {showFilters && (
-                                                    <div className="mt-2 p-3 bg-slate-50/50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-700 flex flex-col gap-2 max-h-56 overflow-y-auto shadow-inner">
-                                                        {/* Dictionary Sources */}
-                                                        {searchScope === 'dictionary' && availableSources.map(src => {
-                                                            const isLinguist = settings?.dictionaryLevel === 'linguist';
-                                                            const isCed = src.code.toLowerCase() === 'ced';
-                                                            const isDisabled = isLinguist && !isCed;
-
-                                                            if (src.code === 'Other') {
-                                                                return (
-                                                                    <div key="OtherGroup" className={`flex flex-col ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}>
-                                                                        <div className="flex items-center justify-between p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
-                                                                            <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer flex-1">
-                                                                                <div onClick={(e) => { if (isDisabled) return; e.preventDefault(); toggleAllSmallSources(); }} className="w-4 h-4 rounded border border-slate-300 dark:border-slate-600 flex items-center justify-center bg-white dark:bg-slate-800 overflow-hidden">
-                                                                                    {otherGroupState === 'all' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Check size={12} className="text-white" /></div>}
-                                                                                    {otherGroupState === 'some' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Minus size={12} className="text-white" /></div>}
-                                                                                </div>
-
-                                                                                <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">...</span>
-                                                                                <span className="font-bold text-slate-600 dark:text-slate-400">Other Sources</span>
-                                                                                <span className="ml-auto text-xs text-slate-400 font-mono">({src.count})</span>
-                                                                            </label>
-                                                                            <button onClick={(e) => { if (isDisabled) return; e.preventDefault(); setExpandOthers(!expandOthers); }} className="p-1 ml-2 text-slate-400 hover:text-amber-600">
-                                                                                {expandOthers ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                                                                            </button>
-                                                                        </div>
-
-                                                                        {expandOthers && (
-                                                                            <div className="ml-8 mt-1 border-l-2 border-slate-200 dark:border-slate-700 pl-2 space-y-1">
-                                                                                {expandedSmallSourcesDict.map(smallSrc => (
-                                                                                    <label key={smallSrc.code} className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
-                                                                                        <input
-                                                                                            type="checkbox"
-                                                                                            disabled={isDisabled}
-                                                                                            checked={filters[smallSrc.code] !== false}
-                                                                                            onChange={() => setFilters(prev => ({ ...prev, [smallSrc.code]: !prev[smallSrc.code] }))}
-                                                                                            className="accent-amber-600 w-4 h-4 rounded"
-                                                                                        />
-                                                                                        <div className="flex-1 flex items-center min-w-0">
-                                                                                            <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{smallSrc.code}</span>
-                                                                                            <span className="truncate">{smallSrc.name}</span>
-                                                                                            <span className="ml-auto text-[10px] text-slate-300 font-mono">({smallSrc.count})</span>
-                                                                                        </div>
-                                                                                    </label>
-                                                                                ))}
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-                                                                );
-                                                            }
-
-                                                            return (
-                                                                <label key={src.code} className={`flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded ${isDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}>
-                                                                    <input
-                                                                        type="checkbox"
-                                                                        disabled={isDisabled}
-                                                                        checked={filters[src.code] !== false}
-                                                                        onChange={() => setFilters(prev => ({ ...prev, [src.code]: !prev[src.code] }))}
-                                                                        className="accent-amber-600 w-4 h-4 rounded"
-                                                                    />
-                                                                    <div className="flex-1 flex items-center min-w-0">
-                                                                        <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{src.badge}</span>
-                                                                        <span className="truncate">{src.name}</span>
-                                                                        {isDisabled && <span className="ml-2 text-[10px] text-amber-600 dark:text-amber-400 font-semibold">(CED only in Linguist Mode)</span>}
-                                                                        <span className="ml-auto text-xs text-slate-400 font-mono">({src.count})</span>
-                                                                    </div>
-                                                                </label>
-                                                            );
-                                                        })}
-
-                                                        {/* Sentence Sources */}
-                                                        {searchScope === 'sentences' && (
-                                                            <>
-                                                                {availableSentenceSources.mainSources.map(src => {
-                                                                    if (src.code === 'other_group') {
-                                                                        return (
-                                                                            <div key="other_group" className="flex flex-col">
-                                                                                <div className="flex items-center justify-between p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
-                                                                                    <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer flex-1">
-                                                                                        <div onClick={(e) => { e.preventDefault(); toggleAllSentenceSmallSources(); }} className="w-4 h-4 rounded border border-slate-300 dark:border-slate-600 flex items-center justify-center bg-white dark:bg-slate-800 overflow-hidden">
-                                                                                            {sentenceOtherGroupState === 'all' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Check size={12} className="text-white" /></div>}
-                                                                                            {sentenceOtherGroupState === 'some' && <div className="w-full h-full bg-amber-600 flex items-center justify-center"><Minus size={12} className="text-white" /></div>}
-                                                                                        </div>
-
-                                                                                        <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">...</span>
-                                                                                        <span className="font-bold text-slate-600 dark:text-slate-400">Other Sources</span>
-                                                                                        <span className="ml-auto text-xs text-slate-400 font-mono">({availableSentenceSources.otherSources.length})</span>
-                                                                                    </label>
-                                                                                    <button onClick={(e) => { e.preventDefault(); setExpandedSmallSources(!expandedSmallSources); }} className="p-1 ml-2 text-slate-400 hover:text-amber-600">
-                                                                                        {expandedSmallSources ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                                                                                    </button>
-                                                                                </div>
-
-                                                                                {expandedSmallSources && (
-                                                                                    <div className="ml-8 mt-1 border-l-2 border-slate-200 dark:border-slate-700 pl-2 space-y-1">
-                                                                                        {availableSentenceSources.otherSources.map(smallSrc => (
-                                                                                            <label key={smallSrc.code} className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
-                                                                                                <input
-                                                                                                    type="checkbox"
-                                                                                                    checked={sentenceFilters[smallSrc.code] !== false}
-                                                                                                    onChange={() => setSentenceFilters(prev => ({ ...prev, [smallSrc.code]: !prev[smallSrc.code] }))}
-                                                                                                    className="accent-amber-600 w-4 h-4 rounded"
-                                                                                                />
-                                                                                                <div className="flex-1 flex items-center min-w-0">
-                                                                                                    <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{smallSrc.code}</span>
-                                                                                                    <span className="truncate">{smallSrc.name.replace(`[${smallSrc.code}] `, '')}</span>
-                                                                                                    <span className="ml-auto text-[10px] text-slate-300 font-mono">({smallSrc.count})</span>
-                                                                                                </div>
-                                                                                            </label>
-                                                                                        ))}
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
-                                                                        );
-                                                                    }
-
-                                                                    return (
-                                                                        <label key={src.code} className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded">
-                                                                            <input type="checkbox" checked={sentenceFilters[src.code] !== false} onChange={() => setSentenceFilters(prev => ({ ...prev, [src.code]: !prev[src.code] }))} className="accent-amber-600 w-4 h-4 rounded" />
-                                                                            <div className="flex-1 flex items-center min-w-0">
-                                                                                <span className="font-bold uppercase text-xs text-slate-500 dark:text-slate-400 mr-2 min-w-[3rem] shrink-0 text-center bg-white dark:bg-slate-800 rounded px-1">{src.badge}</span>
-                                                                                <span className="truncate">{src.name}</span>
-                                                                                <span className="ml-auto text-xs text-slate-400 font-mono">({src.count})</span>
-                                                                            </div>
-                                                                        </label>
-                                                                    )
-                                                                })}
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <hr className="border-slate-100 dark:border-slate-800" />
-
-                                            {/* Search Languages */}
-                                            <div>
-                                                <h4 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Search Languages</h4>
-                                                <div className="grid grid-cols-3 gap-1.5">
-                                                    {[
-                                                        { k: 'syllabary', l: 'ᏣᎳᎩ (Syllabary)' },
-                                                        { k: 'translit', l: 'Jalagi (Translit)' },
-                                                        { k: 'english', l: 'English' }
-                                                    ].map(opt => (
-                                                        <label key={opt.k} className="flex items-center justify-between cursor-pointer p-1.5 rounded hover:bg-slate-50 dark:hover:bg-slate-800 text-sm">
-                                                            <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{opt.l}</span>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={settings.searchLangs[opt.k]}
-                                                                onChange={() => setSettings(s => ({
-                                                                    ...s,
-                                                                    searchLangs: { ...s.searchLangs, [opt.k]: !s.searchLangs[opt.k] }
-                                                                }))}
-                                                                className="accent-amber-600 w-4 h-4 rounded cursor-pointer"
-                                                            />
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            <hr className="border-slate-100 dark:border-slate-800" />
-
-                                            {/* Search Scope */}
-                                            <div>
-                                                <h4 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Search Scope</h4>
-                                                <div className="grid grid-cols-2 gap-1.5">
-                                                    {[
-                                                        { k: 'main', l: 'Main Entry' },
-                                                        { k: 'otherForms', l: 'Other Word Forms' },
-                                                        { k: 'roots', l: 'Roots' },
-                                                        { k: 'sentences', l: 'Sentences' },
-                                                        { k: 'notes', l: 'Notes' }
-                                                    ].map(opt => (
-                                                        <label key={opt.k} className="flex items-center justify-between cursor-pointer p-1.5 rounded hover:bg-slate-50 dark:hover:bg-slate-800 text-sm">
-                                                            <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{opt.l}</span>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={settings.searchScopes[opt.k]}
-                                                                onChange={() => setSettings(s => ({
-                                                                    ...s,
-                                                                    searchScopes: { ...s.searchScopes, [opt.k]: !s.searchScopes[opt.k] }
-                                                                }))}
-                                                                className="accent-amber-600 w-4 h-4 rounded cursor-pointer"
-                                                            />
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            <hr className="border-slate-100 dark:border-slate-800" />
-
-                                            {/* Part of Speech & Search Toggles */}
-                                            <div className="space-y-3">
-                                                <div>
-                                                    <label className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 block">Filter by Part of Speech</label>
-                                                    <select
-                                                        value={posFilter}
-                                                        onChange={(e) => setPosFilter(e.target.value)}
-                                                        className="w-full p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs outline-none"
-                                                    >
-                                                        {uniquePoS.map(pos => <option key={pos} value={pos}>{pos}</option>)}
-                                                    </select>
-                                                </div>
-
-                                                <div className="flex items-center justify-between pt-1">
-                                                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Show Part of Speech</span>
-                                                    <button
-                                                        onClick={() => setSettings(s => ({ ...s, showPosInLists: !s.showPosInLists }))}
-                                                        className={`transition-colors ${settings.showPosInLists ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'}`}
-                                                    >
-                                                        {settings.showPosInLists ? <ToggleRight size={24} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={24} />}
-                                                    </button>
-                                                </div>
-
-                                                <div className="flex items-center justify-between pt-1">
-                                                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Regex Search</span>
-                                                    <button
-                                                        onClick={() => setSettings(s => ({ ...s, enableRegex: !s.enableRegex }))}
-                                                        className={`transition-colors ${settings.enableRegex ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'}`}
-                                                        title="Toggle regex searching"
-                                                    >
-                                                        {settings.enableRegex ? <ToggleRight size={24} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={24} />}
-                                                    </button>
-                                                </div>
-
-                                                <div className="flex items-center justify-between pt-1">
-                                                    <div>
-                                                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300 block">English Conjugations</span>
-                                                        <span className="text-[10px] text-slate-400 dark:text-slate-500 block">Match sister verb forms (e.g. see, saw, seen)</span>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSettings(s => ({ ...s, englishConjugations: s.englishConjugations === false ? true : false }))}
-                                                        className={`transition-colors ${(settings.englishConjugations !== false) ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'}`}
-                                                        title="Toggle English verb conjugation matching"
-                                                    >
-                                                        {(settings.englishConjugations !== false) ? <ToggleRight size={24} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={24} />}
-                                                    </button>
-                                                </div>
-
-                                                <div className="pt-2 text-center border-t border-slate-100 dark:border-slate-800">
-                                                    <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Searchable Entries</div>
-                                                    <div className="text-xs font-bold text-slate-500 dark:text-slate-400">{searchableCount}</div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
+                                {persistentSearchBar}
                                 <div className="flex-1 overflow-y-auto">{renderedSearchResultsPane}</div></div>
                         )
                         }
@@ -2932,10 +2999,12 @@ function App() {
                         </button>
                     </>
                 )}
-                <button onClick={() => { setActiveTab('widgets'); }} className={`flex flex-col items-center justify-center gap-1 py-2 rounded-lg flex-1 min-w-0 transition-colors ${activeTab === 'widgets' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300'}`}>
-                    <Layout size={22} strokeWidth={2} className="shrink-0 md:w-6 md:h-6" />
-                    <span className="text-[9px] md:text-[10px] font-bold tracking-tight md:tracking-wide truncate w-full px-1 shrink-0">Widgets</span>
-                </button>
+                {shouldShowWidgetsTab && (
+                    <button onClick={() => { setActiveTab('widgets'); }} className={`flex flex-col items-center justify-center gap-1 py-2 rounded-lg flex-1 min-w-0 transition-colors ${activeTab === 'widgets' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300'}`}>
+                        <Layout size={22} strokeWidth={2} className="shrink-0 md:w-6 md:h-6" />
+                        <span className="text-[9px] md:text-[10px] font-bold tracking-tight md:tracking-wide truncate w-full px-1 shrink-0">Widgets</span>
+                    </button>
+                )}
             </nav>
 
 
@@ -3333,6 +3402,23 @@ function App() {
                                                 {settings.showClassMascots ? <ToggleRight size={32} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={32} />}
                                             </button>
                                         </div>
+
+                                        {/* Show Widgets Tab (only shown when user has 0 widgets) */}
+                                        {widgetCount === 0 && (
+                                            <div className="flex items-center justify-between">
+                                                <div className="flex flex-col pr-4">
+                                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Show Widgets Tab</span>
+                                                    <span className="text-xs text-slate-400">Show the Widgets tab even when no widgets are installed</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSettings(s => ({ ...s, showWidgetsTab: !s.showWidgetsTab }))}
+                                                    className={`transition-colors shrink-0 ${settings.showWidgetsTab ? 'text-amber-600 dark:text-amber-400' : 'text-slate-300'}`}
+                                                >
+                                                    {settings.showWidgetsTab ? <ToggleRight size={32} className="fill-amber-100 dark:fill-amber-900" /> : <ToggleLeft size={32} />}
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -3581,6 +3667,7 @@ function App() {
                             onShowSettings={() => setShowSettingsModal(true)}
                             showToast={showToast}
                             style={{ zIndex: baseZIndex }}
+                            searchBar={persistentSearchBar}
                         />
                     );
                 }
@@ -3597,6 +3684,7 @@ function App() {
                             onShowSettings={() => setShowSettingsModal(true)}
                             showToast={showToast}
                             style={{ zIndex: baseZIndex }}
+                            searchBar={persistentSearchBar}
                         />
                     );
                 }
@@ -3636,6 +3724,7 @@ function App() {
                             onShowSettings={() => setShowSettingsModal(true)}
                             showToast={showToast}
                             style={{ zIndex: baseZIndex }}
+                            searchBar={persistentSearchBar}
                         />
                     );
                 }

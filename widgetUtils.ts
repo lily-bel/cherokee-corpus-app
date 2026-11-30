@@ -4,8 +4,13 @@ import { openDB } from 'idb';
 const DB_NAME = 'cherokee_widgets_db';
 const STORE_NAME = 'widgets';
 
-const rawBase = import.meta.env.BASE_URL || '/';
-const BASE_URL = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+export const WIDGETS_UPDATED_EVENT = 'cherokee-widgets-updated';
+
+const notifyWidgetsUpdated = () => {
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(WIDGETS_UPDATED_EVENT));
+    }
+};
 
 export interface Widget {
     name: string;
@@ -17,18 +22,12 @@ export interface Widget {
     date?: number;
 }
 
-export const BUILT_IN_WIDGETS: Widget[] = [
-    { name: 'Syllabary Learner', icon: 'Ꮝ', content: '', isBuiltIn: true, path: `${BASE_URL}data/widgets/Syllabary Learner.html` },
-    { name: 'Transliteration Converter', icon: '↔️', content: '', isBuiltIn: true, path: `${BASE_URL}data/widgets/Transliteration Converter.html` },
-    { name: 'Pronoun Game', icon: '🕹️', content: '', isBuiltIn: true, path: `${BASE_URL}data/widgets/pronoun_game.html` },
-    { name: 'Grammar Guide', icon: '📖', content: '', isBuiltIn: true, path: 'https://www.cherokeedictionary.net/grammar' }
-];
+export const BUILT_IN_WIDGETS: Widget[] = [];
 
 export const getWidgetIcon = (widget: { name: string; icon?: string; path?: string; isBuiltIn?: boolean }): string => {
     if (widget.icon && widget.icon.trim()) return widget.icon.trim();
     const lower = widget.name.toLowerCase();
     if (lower.includes('syllabar')) return 'Ꮝ';
-    if (lower.includes('translit') || lower.includes('converter')) return '↔️';
     if (lower.includes('pronoun') || lower.includes('game')) return '🕹️';
     if (lower.includes('grammar') || lower.includes('guide')) return '📖';
     if (widget.path && (widget.path.startsWith('http://') || widget.path.startsWith('https://'))) return '🌐';
@@ -48,30 +47,37 @@ export const initWidgetDB = async () => {
 export const saveWidget = async (name: string, content: string, path?: string, icon?: string, packageId?: string) => {
     const db = await initWidgetDB();
     const cleanIcon = icon?.trim() || (path && (path.startsWith('http://') || path.startsWith('https://')) ? '🌐' : '📄');
-    await db.put(STORE_NAME, { 
-        name, 
-        content: content || '', 
-        path: path || undefined, 
+    await db.put(STORE_NAME, {
+        name,
+        content: content || '',
+        path: path || undefined,
         isBuiltIn: false,
         icon: cleanIcon,
         packageId: packageId || undefined,
         date: Date.now()
     });
+    notifyWidgetsUpdated();
 };
 
 export const deleteWidget = async (name: string) => {
     const db = await initWidgetDB();
     await db.delete(STORE_NAME, name);
+    notifyWidgetsUpdated();
 };
 
 export const deleteWidgetsByPackageId = async (packageId: string) => {
     try {
         const db = await initWidgetDB();
         const all = await db.getAll(STORE_NAME);
+        let deleted = false;
         for (const w of all) {
             if (w.packageId === packageId) {
                 await db.delete(STORE_NAME, w.name);
+                deleted = true;
             }
+        }
+        if (deleted) {
+            notifyWidgetsUpdated();
         }
     } catch (e) {
         console.warn("Failed to delete package widgets:", e);
@@ -93,4 +99,3 @@ export const loadBuiltInWidgetContent = async (path: string): Promise<string> =>
         return "<h1>Error loading widget</h1>";
     }
 };
-

@@ -30,7 +30,7 @@ const getHexColor = (col: string) => {
 
 const isFormAudioId = (id: string) => /(?:_F|\.)\d+(?:_|$)/.test(id);
 
-const EntryDetail = ({ entry, settings, setSettings, customDictionaries, userNotes, userAudioMeta, userWordForms, onSaveAudio, onDeleteAudio, favorites, customLists, customListOrder, onClose, onEdit, onToggleFavorite, onToggleList, onDelete, onSearchTerm, onOpenNewListModal, onMove, personalWords, onEditSentence, onDeleteSentence, onCreateWord, onManageForms, onReadInContext, onShowSettings, onViewRoot, onViewClass, onViewEntry, showToast, style }: any) => {
+const EntryDetail = ({ entry, settings, setSettings, customDictionaries, userNotes, userAudioMeta, userWordForms, onSaveAudio, onDeleteAudio, favorites, customLists, customListOrder, onClose, onEdit, onToggleFavorite, onToggleList, onDelete, onSearchTerm, onOpenNewListModal, onMove, personalWords, onEditSentence, onDeleteSentence, onCreateWord, onManageForms, onReadInContext, onShowSettings, onViewRoot, onViewClass, onViewEntry, showToast, style, searchBar }: any) => {
     const [showListSheet, setShowListSheet] = useState(false);
     const [showRecorder, setShowRecorder] = useState(false);
     const [recorderTarget, setRecorderTarget] = useState<'entry' | 'sentence' | string>('entry');
@@ -383,6 +383,7 @@ const EntryDetail = ({ entry, settings, setSettings, customDictionaries, userNot
 
             {/* Scrollable Container */}
             <div ref={containerRef} className="flex-1 overflow-y-auto p-5 pb-24">
+                {searchBar && <div className="-mx-5 -mt-5">{searchBar}</div>}
                 <div className="mb-2.5">
                     {isLinguist && rootEntry ? (
                         <div className="py-1">

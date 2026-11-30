@@ -27,6 +27,19 @@
       "glosses": 3688
     },
     "color": "#14b8a6",
-    "autoInstall": true
+    "autoInstall": false
+  },
+  {
+    "id": "widgets",
+    "name": "Widgets",
+    "short_name": "WDGT",
+    "author": "higoliya",
+    "description": "Interactive widgets and reference pages (Syllabary Learner, Pronoun Game, and Grammar Guide).",
+    "packageFile": "widgets.zip",
+    "stats": {
+      "widgets": 3
+    },
+    "color": "#8b5cf6",
+    "autoInstall": false
   }
 ]

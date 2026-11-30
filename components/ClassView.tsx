@@ -27,6 +27,7 @@ interface ClassViewProps {
         [key: string]: any;
     };
     style?: React.CSSProperties;
+    searchBar?: React.ReactNode;
 }
 
 interface SelectionState {
@@ -43,7 +44,8 @@ const ClassView: React.FC<ClassViewProps> = ({
     onShowSettings, 
     showToast,
     settings, 
-    style 
+    style,
+    searchBar
 }) => {
     const { roots } = useCorpus();
 
@@ -242,6 +244,7 @@ const ClassView: React.FC<ClassViewProps> = ({
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto px-6 pb-24">
+                {searchBar && <div className="-mx-6">{searchBar}</div>}
                 {/* Header Section: Stacked Equal-Sized Levels with Staggered Indents */}
                 <div className="mb-6 relative pl-6 mt-6">
                     <div className="absolute left-0 top-1 bottom-1 w-1 bg-amber-500 dark:bg-amber-400 rounded-full"></div>

@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Menu, Globe, FileCode } from './Icons';
-import { getAllWidgets, saveWidget, deleteWidget, Widget, getWidgetIcon } from '../widgetUtils';
+import { Plus, Trash2, Menu, Globe, FileCode, Layout } from './Icons';
+import { getAllWidgets, saveWidget, deleteWidget, Widget, getWidgetIcon, WIDGETS_UPDATED_EVENT } from '../widgetUtils';
 import WidgetViewer from './WidgetViewer';
 import { Modal, SourceBadge, UserAuthButton } from './UI';
 import { usePackageManager } from './PackageManagerContext';
@@ -40,6 +40,9 @@ const WidgetsTab = ({ onShowSettings }: { onShowSettings?: () => void }) => {
 
     useEffect(() => {
         loadWidgets();
+        const handleUpdated = () => { loadWidgets(); };
+        window.addEventListener(WIDGETS_UPDATED_EVENT, handleUpdated);
+        return () => window.removeEventListener(WIDGETS_UPDATED_EVENT, handleUpdated);
     }, []);
 
     // Listen for browser back/forward navigation
@@ -163,6 +166,16 @@ const WidgetsTab = ({ onShowSettings }: { onShowSettings?: () => void }) => {
             <div className="flex-1 overflow-y-auto p-4">
                 {loading ? (
                     <div className="text-center py-12 text-slate-400">Loading widgets...</div>
+                ) : widgets.length === 0 ? (
+                    <div className="text-center py-16 px-6 max-w-sm mx-auto">
+                        <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-4">
+                            <Layout size={28} />
+                        </div>
+                        <h3 className="font-bold text-slate-700 dark:text-slate-200 mb-1.5">No Widgets Installed</h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            Install the <strong>Widgets</strong> package from the Packages tab, or tap <strong>+</strong> above to add your own HTML or URL widget.
+                        </p>
+                    </div>
                 ) : (
                     <div className="flex flex-col gap-3">
                         {widgets.map((w) => {

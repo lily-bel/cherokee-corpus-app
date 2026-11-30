@@ -18,21 +18,30 @@ async function verify() {
 
     const bible = catalog.find(c => c.id === 'cherokee-new-testament');
     const narr = catalog.find(c => c.id === 'cherokee-narratives');
+    const widgetsPkg = catalog.find(c => c.id === 'widgets');
 
     if (!bible) throw new Error('Bible missing from catalog.json!');
     if (bible.short_name !== 'BIBLE') throw new Error(`Bible short_name expected 'BIBLE', got '${bible.short_name}'`);
     if (bible.color !== '#ef4444') throw new Error(`Bible color expected '#ef4444', got '${bible.color}'`);
+    if (bible.autoInstall !== true) throw new Error(`Bible autoInstall expected true, got '${bible.autoInstall}'`);
 
     if (!narr) throw new Error('Narratives missing from catalog.json!');
     if (narr.short_name !== 'NARR') throw new Error(`Narratives short_name expected 'NARR', got '${narr.short_name}'`);
     if (narr.color !== '#14b8a6') throw new Error(`Narratives color expected '#14b8a6', got '${narr.color}'`);
+    if (narr.autoInstall !== false) throw new Error(`Narratives autoInstall expected false, got '${narr.autoInstall}'`);
+
+    if (!widgetsPkg) throw new Error('Widgets missing from catalog.json!');
+    if (widgetsPkg.name !== 'Widgets') throw new Error(`Widgets name expected 'Widgets', got '${widgetsPkg.name}'`);
+    if (widgetsPkg.autoInstall !== false) throw new Error(`Widgets autoInstall expected false, got '${widgetsPkg.autoInstall}'`);
 
     // 2. Check Package ZIP files
     const bibleZipPath = path.join(__dirname, '../public/packages/cherokee_new_testament.zip');
     const narrZipPath = path.join(__dirname, '../public/packages/cherokee_narratives.zip');
+    const widgetsZipPath = path.join(__dirname, '../public/packages/widgets.zip');
 
     if (!fs.existsSync(bibleZipPath)) throw new Error('cherokee_new_testament.zip missing!');
     if (!fs.existsSync(narrZipPath)) throw new Error('cherokee_narratives.zip missing!');
+    if (!fs.existsSync(widgetsZipPath)) throw new Error('widgets.zip missing!');
 
     console.log(`\nBible ZIP size: ${(fs.statSync(bibleZipPath).size / 1024 / 1024).toFixed(2)} MB`);
     console.log(`Narratives ZIP size: ${(fs.statSync(narrZipPath).size / 1024 / 1024).toFixed(2)} MB`);
@@ -63,6 +72,15 @@ async function verify() {
     if (nSents[0].source !== 'NARR') throw new Error(`Expected Narratives sentence source 'NARR', got ${nSents[0].source}`);
     if (nMeta.short_name !== 'NARR') throw new Error(`Expected Narratives metadata short_name 'NARR'`);
     if (nMeta.stats.notebooks !== 0) throw new Error(`Expected Narratives notebooks 0, got ${nMeta.stats.notebooks}`);
+
+    // 4b. Inspect Widgets ZIP contents
+    const wZip = await JSZip.loadAsync(fs.readFileSync(widgetsZipPath));
+    const wMeta = JSON.parse(await wZip.file('metadata.json').async('string'));
+    const wList = JSON.parse(await wZip.file('widgets.json').async('string'));
+    console.log(`Widgets package parsed: ${wList.length} widgets (${wList.map(w => w.name).join(', ')})`);
+    if (wList.length !== 3) throw new Error(`Expected 3 widgets, got ${wList.length}`);
+    if (wList.some(w => w.name.toLowerCase().includes('translit'))) throw new Error('Transliteration Converter should not be in widgets.zip!');
+    if (wMeta.name !== 'Widgets') throw new Error(`Expected Widgets metadata name 'Widgets', got '${wMeta.name}'`);
 
     // 5. Check core sentences.json
     const coreSentsPath = path.join(__dirname, '../public/data/sentences.json');

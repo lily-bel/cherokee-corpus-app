@@ -7,7 +7,6 @@ import {
     Search,
     ListIcon,
     BookOpen,
-    Layout,
     Book,
     Box,
     UserIcon,
@@ -325,7 +324,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
                                     Exploring the Dictionary &amp; Corpus
                                 </h2>
                                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                                    higoliya includes four main study tabs:
+                                    higoliya includes three main study tabs:
                                 </p>
                             </div>
 
@@ -362,18 +361,6 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
                                         <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Reader</h3>
                                         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed mt-0.5">
                                             Read stories and texts in Cherokee and tap any word to link it to a dictionary entry.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-start gap-4 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs">
-                                    <div className="p-2.5 rounded-xl bg-amber-100/80 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5">
-                                        <Layout size={22} />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Widgets</h3>
-                                        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed mt-0.5">
-                                            Access a useful set of mini-apps for practice and reference.
                                         </p>
                                     </div>
                                 </div>

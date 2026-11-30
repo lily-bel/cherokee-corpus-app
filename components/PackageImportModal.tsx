@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { usePackageManager } from './PackageManagerContext';
 import { usePackageImport } from './usePackageHooks';
-import { Download, Upload, Check, Box, Book, BookOpen, ListIcon, X, LinkIcon } from './Icons';
+import { Download, Upload, Check, Box, Book, BookOpen, ListIcon, X, LinkIcon, Layout } from './Icons';
 import { DictionaryDB } from '../firebase';
 
 export interface CatalogItem {
@@ -16,6 +16,7 @@ export interface CatalogItem {
         stories?: number;
         words?: number;
         glosses?: number;
+        widgets?: number;
     };
     color?: string;
     autoInstall?: boolean;
@@ -50,7 +51,20 @@ export const FALLBACK_CATALOG: CatalogItem[] = [
             glosses: 3688
         },
         color: '#14b8a6',
-        autoInstall: true
+        autoInstall: false
+    },
+    {
+        id: 'widgets',
+        name: 'Widgets',
+        short_name: 'WDGT',
+        author: 'higoliya',
+        description: 'Interactive widgets and reference pages (Syllabary Learner, Pronoun Game, and Grammar Guide).',
+        packageFile: 'widgets.zip',
+        stats: {
+            widgets: 3
+        },
+        color: '#8b5cf6',
+        autoInstall: false
     }
 ];
 
@@ -347,6 +361,11 @@ export const PackageImportModal: React.FC<PackageImportModalProps> = ({ onClose,
                                                     {item.stats.glosses !== undefined && item.stats.glosses > 0 && (
                                                         <span className="flex items-center gap-1">
                                                             <ListIcon size={12} /> {item.stats.glosses} Glosses
+                                                        </span>
+                                                    )}
+                                                    {item.stats.widgets !== undefined && item.stats.widgets > 0 && (
+                                                        <span className="flex items-center gap-1">
+                                                            <Layout size={12} /> {item.stats.widgets} Widgets
                                                         </span>
                                                     )}
                                                 </div>
