@@ -96,6 +96,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         };
     } | null>(null);
     const [flashingSentenceId, setFlashingSentenceId] = useState<string | null>(null);
+    const hasScrolledToIdRef = useRef<string | null>(null);
+    const settleUntilRef = useRef<number>(0);
+    const flashTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [expandedSentenceId, setExpandedSentenceId] = useState<string | null>(null);
 
     // Virtualization State
@@ -245,20 +248,48 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }, [sentences]);
 
 
+    // Clean up flash timeout on unmount
+    useEffect(() => {
+        return () => {
+            if (flashTimeoutRef.current) {
+                clearTimeout(flashTimeoutRef.current);
+            }
+        };
+    }, []);
+
     // Scroll to sentence on mount/update
     useEffect(() => {
-        if (scrollToSentenceId) {
-            // Wait for render
-            const timeout = setTimeout(() => {
+        if (!scrollToSentenceId) {
+            hasScrolledToIdRef.current = null;
+            settleUntilRef.current = 0;
+            setFlashingSentenceId(null);
+            return;
+        }
+        if (hasScrolledToIdRef.current === scrollToSentenceId) {
+            if (Date.now() < settleUntilRef.current) {
                 const el = sentenceRefs.current.get(scrollToSentenceId);
                 if (el) {
-                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    setFlashingSentenceId(scrollToSentenceId);
-                    setTimeout(() => setFlashingSentenceId(null), 2000);
+                    el.scrollIntoView({ behavior: 'auto', block: 'center' });
                 }
-            }, 100);
-            return () => clearTimeout(timeout);
+            }
+            return;
         }
+
+        // Wait for render
+        const timeout = setTimeout(() => {
+            const el = sentenceRefs.current.get(scrollToSentenceId);
+            if (el) {
+                hasScrolledToIdRef.current = scrollToSentenceId;
+                settleUntilRef.current = Date.now() + 1000;
+                el.scrollIntoView({ behavior: 'auto', block: 'center' });
+                setFlashingSentenceId(scrollToSentenceId);
+                if (flashTimeoutRef.current) {
+                    clearTimeout(flashTimeoutRef.current);
+                }
+                flashTimeoutRef.current = setTimeout(() => setFlashingSentenceId(null), 2000);
+            }
+        }, 100);
+        return () => clearTimeout(timeout);
     }, [scrollToSentenceId, visibleRange]); // Re-run if range changes (might reveal target)
 
     const tokenizeSentence = (sentence: Sentence) => {
@@ -422,6 +453,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             {/* Content */}
             <div
                 ref={containerRef}
+                onWheel={() => { settleUntilRef.current = 0; }}
+                onTouchStart={() => { settleUntilRef.current = 0; }}
+                onPointerDown={() => { settleUntilRef.current = 0; }}
                 className="flex-1 overflow-y-auto p-3 sm:p-6"
             >
                 <div className="max-w-2xl mx-auto relative">
@@ -434,6 +468,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     {visibleSentences.map((sentence, _sentenceIdx) => {
                         const tokens = tokenizeSentence(sentence);
                         const isFlashing = flashingSentenceId === sentence.id;
+                        const isHighlighted = scrollToSentenceId === sentence.id;
                         const isExpanded = expandedSentenceId === sentence.id;
 
                         return (
@@ -450,7 +485,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                                         sentenceRefs.current.delete(sentence.id);
                                     }
                                 }}
-                                className={`mb-6 transition-all duration-500 ${isFlashing ? 'bg-amber-100 dark:bg-amber-900/30 rounded-lg p-4 -mx-4 shadow-lg' : ''
+                                className={`mb-6 transition-all duration-500 ${isFlashing
+                                    ? 'bg-amber-100 dark:bg-amber-900/30 border border-amber-400 dark:border-amber-500/70 rounded-lg p-3 -mx-3 sm:p-4 sm:-mx-4 shadow-lg'
+                                    : isHighlighted
+                                        ? 'border border-amber-400/75 dark:border-amber-500/50 rounded-lg p-3 -mx-3 sm:p-4 sm:-mx-4'
+                                        : ''
                                     }`}
                             >
                                 {isExpanded ? (

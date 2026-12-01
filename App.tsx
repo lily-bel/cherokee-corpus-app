@@ -3424,7 +3424,7 @@ function App() {
                             </div>
                             <hr className="border-slate-100 dark:border-slate-800" />
                             <div>
-                                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Data Management</h4>
+                                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Other Settings</h4>
                                 <div className="space-y-3">
                                     <button
                                         onClick={() => { setShowSettingsModal(false); setShowAuthModal(true); }}
@@ -3440,11 +3440,11 @@ function App() {
                                             className="flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-3 px-3 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                                         >
                                             <Download size={18} />
-                                            <span>Export JSON</span>
+                                            <span>Export Data</span>
                                         </button>
                                         <label className="flex items-center justify-center gap-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-3 px-3 rounded-xl cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
                                             <Share size={18} />
-                                            <span>Import JSON</span>
+                                            <span>Import Data</span>
                                             <input type="file" className="hidden" accept=".json,application/json" onChange={handleBackupFileSelect} />
                                         </label>
                                     </div>
