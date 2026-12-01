@@ -901,6 +901,7 @@ export const WordModal: React.FC<WordModalProps> = ({
                                                 <VerbMorphologyTemplate
                                                     rootEntry={previewRootEntry}
                                                     showMascot={true}
+                                                    settings={settings}
                                                     className="text-sm sm:text-base font-semibold"
                                                 />
                                             </div>

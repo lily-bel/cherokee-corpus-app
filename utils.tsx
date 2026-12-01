@@ -2405,19 +2405,66 @@ export function generateRootSlug(hint?: string): string {
   return `cr_${safeHint}_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
 }
 
-export function getPostRootMorpheme(keyOrName: string): { form: string; name: string } | null {
+export function formatPrefixForStyle(prefixFormOrKey: string, style: TransliterationStyle = 'classic'): string {
+  if (!prefixFormOrKey) return '';
+  const trimmed = prefixFormOrKey.trim();
+  const lower = trimmed.toLowerCase();
+  const isAsp = style === 'aspiration';
+
+  if (lower === 'te' || lower === 'de') return isAsp ? 'te' : 'de';
+  if (lower === 'da' || lower === 'ta') return isAsp ? 'ta' : 'da';
+  if (lower === 'ji' || lower === 'tsi') return isAsp ? 'tsi' : 'ji';
+  if (lower === 'ga' || lower === 'ka') return isAsp ? 'ka' : 'ga';
+  if (lower === 'wi-imp') return 'wi';
+  return trimmed;
+}
+
+export function formatMiddleVoiceForStyle(mv: string, style: TransliterationStyle = 'classic'): string {
+  if (!mv || mv === 'none') return '';
+  const isAsp = style === 'aspiration';
+  const tokenMap: Record<string, string> = {
+    at: isAsp ? 'at' : 'ad',
+    ad: isAsp ? 'at' : 'ad',
+    ata: isAsp ? 'ata' : 'ada',
+    ada: isAsp ? 'ata' : 'ada',
+    ati: isAsp ? 'ati' : 'adi',
+    adi: isAsp ? 'ati' : 'adi',
+    atal: isAsp ? 'atal' : 'adal',
+    adal: isAsp ? 'atal' : 'adal',
+  };
+  return mv
+    .toLowerCase()
+    .replace(/_/g, '/')
+    .split('/')
+    .map(tok => tokenMap[tok] ?? tok)
+    .join('/');
+}
+
+export function formatPostRootMorphemeForStyle(form: string, style: TransliterationStyle = 'classic'): string {
+  if (!form || style === 'aspiration') return form || '';
+  // Built-in post-root morphemes are stored in aspiration orthography (e.g. at, t, it, tey, telu, hs, ihs).
+  // Convert unaspirated obstruents/affricates while preserving aspiration (e.g. hs, ihs).
+  let s = form;
+  s = s.replace(/kw/g, style === 'reverse_aspiration' ? 'gw' : 'qu');
+  s = s.replace(/ts(?!h)/g, 'j');
+  s = s.replace(/k(?!h)/g, 'g');
+  s = s.replace(/t(?!h|s)/g, 'd');
+  return s;
+}
+
+export function getPostRootMorpheme(keyOrName: string, style?: TransliterationStyle): { form: string; name: string } | null {
   if (!keyOrName) return null;
   const clean = keyOrName.trim();
   const lower = clean.toLowerCase();
 
   const found = POST_ROOT_MORPHEMES_MAP.get(lower);
   if (found) {
-    return { form: found.form, name: clean };
+    return { form: style ? formatPostRootMorphemeForStyle(found.form, style) : found.form, name: clean };
   }
   const baseName = lower.split('[')[0];
   const byBase = POST_ROOT_MORPHEMES_MAP.get(baseName);
   if (byBase) {
-    return { form: byBase.form, name: clean };
+    return { form: style ? formatPostRootMorphemeForStyle(byBase.form, style) : byBase.form, name: clean };
   }
 
   // Check custom post-root morphemes
@@ -4502,6 +4549,7 @@ export interface VerbMorphologyTemplateProps {
   onViewRoot?: (slug: string) => void;
   onViewClass?: (className: string) => void;
   showMascot?: boolean;
+  settings?: any;
   className?: string;
 }
 
@@ -4510,10 +4558,12 @@ export const VerbMorphologyTemplate: React.FC<VerbMorphologyTemplateProps> = ({
   onViewRoot,
   onViewClass,
   showMascot = false,
+  settings,
   className = ''
 }) => {
   if (!rootEntry) return null;
 
+  const translitStyle = getTransliterationStyleSetting(settings);
   const config = rootEntry.config;
   const elements: React.ReactNode[] = [];
 
@@ -4527,7 +4577,7 @@ export const VerbMorphologyTemplate: React.FC<VerbMorphologyTemplateProps> = ({
   if (rawPrefixes.length > 0) {
     rawPrefixes.filter(Boolean).forEach((pKey, pIdx) => {
       const pData = getPrefixData(pKey);
-      const displayForm = pData?.form || pKey;
+      const displayForm = formatPrefixForStyle(pData?.form || pKey, translitStyle);
       const titleName = pData?.name || pKey;
       elements.push(
         <span key={`pre-${pIdx}-${pKey}`} className="font-semibold text-emerald-500 dark:text-emerald-300" title={`Prefix: ${titleName}`}>
@@ -4560,7 +4610,7 @@ export const VerbMorphologyTemplate: React.FC<VerbMorphologyTemplateProps> = ({
     if (config?.pre?.distributive) {
       elements.push(
         <span key="pre-te" className="font-semibold text-emerald-500 dark:text-emerald-300" title="Distributive prefix">
-          te
+          {formatPrefixForStyle('te', translitStyle)}
         </span>
       );
     }
@@ -4575,7 +4625,8 @@ export const VerbMorphologyTemplate: React.FC<VerbMorphologyTemplateProps> = ({
     setLabel = config?.pron?.plural_pronouns ? 'Set B (pl)' : 'Set B';
     setClass = 'text-blue-600 dark:text-blue-400 font-semibold';
   } else {
-    setLabel = config?.pron?.use_ka_variant ? 'Set A (ga)' : 'Set A';
+    const gaVariantLabel = translitStyle === 'aspiration' ? 'ka' : 'ga';
+    setLabel = config?.pron?.use_ka_variant ? `Set A (${gaVariantLabel})` : 'Set A';
     if (config?.pron?.plural_pronouns) setLabel += ' (pl)';
   }
 
@@ -4588,7 +4639,7 @@ export const VerbMorphologyTemplate: React.FC<VerbMorphologyTemplateProps> = ({
   // 3. Middle voice
   const mv = config?.pron?.middle_voice;
   if (mv && mv !== 'none') {
-    const mvClean = mv.replace(/_/g, '/').toLowerCase();
+    const mvClean = formatMiddleVoiceForStyle(mv, translitStyle);
     elements.push(
       <span key="mv" className="text-slate-500 dark:text-slate-400 italic font-medium" title="Middle voice">
         {mvClean}
@@ -4672,7 +4723,7 @@ export const VerbMorphologyTemplate: React.FC<VerbMorphologyTemplateProps> = ({
     : [];
 
   rawPostRoots.filter(Boolean).forEach((prmKey, prmIdx) => {
-    const prm = getPostRootMorpheme(prmKey);
+    const prm = getPostRootMorpheme(prmKey, translitStyle);
     const prmForm = prm?.form || '';
     const prmName = prm?.name || prmKey;
 

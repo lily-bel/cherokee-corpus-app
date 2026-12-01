@@ -392,6 +392,7 @@ const EntryDetail = ({ entry, settings, setSettings, customDictionaries, userNot
                                 onViewRoot={onViewRoot}
                                 onViewClass={onViewClass}
                                 showMascot={showMascots}
+                                settings={settings}
                             />
                             {e.alternate_spellings && e.alternate_spellings.length > 0 && (
                                 <div className="flex items-center gap-1.5 flex-wrap mt-2">
@@ -569,6 +570,7 @@ const EntryDetail = ({ entry, settings, setSettings, customDictionaries, userNot
                                 onViewRoot={onViewRoot}
                                 onViewClass={onViewClass}
                                 showMascot={showMascots}
+                                settings={settings}
                             />
                         </div>
                     )}

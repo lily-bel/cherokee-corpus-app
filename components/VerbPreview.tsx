@@ -188,6 +188,7 @@ export const VerbPreview: React.FC<VerbPreviewProps> = ({
                         onViewRoot={onViewRoot || (() => {})}
                         onViewClass={onViewClass || (() => {})}
                         showMascot={showMascot}
+                        settings={settings}
                         className="text-xs sm:text-sm"
                     />
                 </div>

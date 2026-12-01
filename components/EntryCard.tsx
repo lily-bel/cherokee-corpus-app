@@ -214,6 +214,7 @@ const EntryCard = ({ entry, customDictionaries, userNotes, userAudioMeta, userWo
                 <VerbMorphologyTemplate
                   rootEntry={rootEntry}
                   showMascot={settings?.showClassMascots}
+                  settings={settings}
                   onViewRoot={onViewRoot}
                   onViewClass={onViewClass}
                   className="text-base font-bold"

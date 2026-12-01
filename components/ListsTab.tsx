@@ -307,6 +307,7 @@ const AddWordsModal = ({
                                             <VerbMorphologyTemplate
                                                 rootEntry={rootEntry}
                                                 showMascot={settings?.showClassMascots}
+                                                settings={settings}
                                             />
                                         </div>
                                     ) : (
@@ -1845,6 +1846,7 @@ const ListsTab: React.FC<ListsTabProps> = ({
                                                                 <VerbMorphologyTemplate
                                                                     rootEntry={rootEntry}
                                                                     showMascot={settings?.showClassMascots}
+                                                                    settings={settings}
                                                                 />
                                                             </div>
                                                         ) : (
