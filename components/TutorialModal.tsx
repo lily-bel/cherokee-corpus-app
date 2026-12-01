@@ -297,9 +297,6 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
                                 className="w-20 h-20 rounded-2xl shadow-lg object-cover"
                             />
                             <div className="space-y-2">
-                                <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#af615d] dark:text-amber-400 bg-[#ffe7e3]/70 dark:bg-amber-950/50 px-3.5 py-1 rounded-full">
-                                    Welcome
-                                </span>
                                 <h2 className="font-noto-serif text-3xl sm:text-4xl font-bold text-slate-900 dark:text-slate-100">
                                     Welcome to higoliya
                                 </h2>
@@ -768,7 +765,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({
                                         onClick={onClose}
                                         className="w-full py-3.5 px-6 bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold rounded-2xl transition-colors text-sm"
                                     >
-                                        Skip &amp; Start Using higoliya
+                                        Skip to higoliya
                                     </button>
                                 </div>
                             )}
