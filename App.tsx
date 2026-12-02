@@ -3101,9 +3101,9 @@ function App() {
                                         type="button"
                                         onClick={() => setSettings(s => ({
                                             ...s,
-                                            zoomLevel: Math.min(1.5, Math.round(((s.zoomLevel ?? 0.8) + 0.1) * 10) / 10)
+                                            zoomLevel: Math.min(2.5, Math.round(((s.zoomLevel ?? 0.8) + 0.1) * 10) / 10)
                                         }))}
-                                        disabled={(settings.zoomLevel ?? 0.8) >= 1.5}
+                                        disabled={(settings.zoomLevel ?? 0.8) >= 2.5}
                                         className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                         title="Zoom in"
                                         aria-label="Zoom in"
