@@ -381,6 +381,17 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                     return false;
                 };
 
+                const crossEntryShimWordIds = new Set<string>();
+                const omitSlotKeys = (obj: any, slotsToOmit: string[]) => {
+                    if (!obj || typeof obj !== 'object') return obj;
+                    const omitSet = new Set(slotsToOmit);
+                    const res: Record<string, any> = {};
+                    Object.keys(obj).forEach(k => {
+                        if (!omitSet.has(k)) res[k] = obj[k];
+                    });
+                    return Object.keys(res).length > 0 ? res : undefined;
+                };
+
                 const normalizedDictionary = dictionary.map((d: any) => {
                     let translit = '';
                     let syllabary = '';
@@ -477,8 +488,40 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
 
                     const alternateSpellings = extractAlternateSpellings(sources, translit, syllabary);
 
+                    // Hide cross-entry shims (hierarchical-dict shims pointing to a different CED entry_no)
+                    const hdRaw = sources['hierarchical-dict.json'];
+                    const rawShimForms: string[] = Array.isArray(d.shim_forms)
+                        ? d.shim_forms
+                        : (Array.isArray(hdRaw?.shim_forms) ? hdRaw.shim_forms : []);
+                    const metaEntryNo = hdRaw?.['meta.entry_no'] ?? hdRaw?.entry_no;
+                    const shimEntryNo = hdRaw?.['shim.meta.entry_no'];
+                    const isCrossEntryShim = rawShimForms.length > 0
+                        && metaEntryNo !== undefined && metaEntryNo !== null && String(metaEntryNo).trim() !== ''
+                        && shimEntryNo !== undefined && shimEntryNo !== null && String(shimEntryNo).trim() !== ''
+                        && String(metaEntryNo).trim() !== String(shimEntryNo).trim();
+
+                    let cleanedSources = d.sources;
+                    if (isCrossEntryShim) {
+                        if (d.merged_id) crossEntryShimWordIds.add(d.merged_id);
+                        if (hdRaw && typeof hdRaw === 'object') {
+                            const cleanedHd: Record<string, any> = {};
+                            Object.keys(hdRaw).forEach(k => {
+                                if (k === 'shim_forms' || k.startsWith('shim.')) return;
+                                cleanedHd[k] = hdRaw[k];
+                            });
+                            cleanedHd.surface_forms = omitSlotKeys(hdRaw.surface_forms, rawShimForms);
+                            cleanedHd.surface_segments = omitSlotKeys(hdRaw.surface_segments, rawShimForms);
+                            cleanedHd.segmented_raw = omitSlotKeys(hdRaw.segmented_raw, rawShimForms);
+                            cleanedHd.segmented_aspiration = omitSlotKeys(hdRaw.segmented_aspiration, rawShimForms);
+                            cleanedHd.segmented_reverse_aspiration = omitSlotKeys(hdRaw.segmented_reverse_aspiration, rawShimForms);
+                            cleanedHd.segmented_surface = omitSlotKeys(hdRaw.segmented_surface, rawShimForms);
+                            cleanedSources = { ...sources, 'hierarchical-dict.json': cleanedHd };
+                        }
+                    }
+
                     return {
                         ...d,
+                        sources: cleanedSources,
                         id: d.merged_id,
                         slug: slug || undefined,
                         root_slug: root_slug || undefined,
@@ -488,13 +531,13 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                         source: sourceStr,
                         audio: audioByBaseForm[d.merged_id] || '',
                         surface_spelling: surfaceSpelling || undefined,
-                        surface_forms: d.surface_forms,
-                        surface_segments: d.surface_segments,
-                        segmented_raw: d.segmented_raw,
-                        segmented_aspiration: d.segmented_aspiration,
-                        segmented_reverse_aspiration: d.segmented_reverse_aspiration,
-                        segmented_surface: d.segmented_surface,
-                        shim_forms: d.shim_forms,
+                        surface_forms: isCrossEntryShim ? omitSlotKeys(d.surface_forms, rawShimForms) : d.surface_forms,
+                        surface_segments: isCrossEntryShim ? omitSlotKeys(d.surface_segments, rawShimForms) : d.surface_segments,
+                        segmented_raw: isCrossEntryShim ? omitSlotKeys(d.segmented_raw, rawShimForms) : d.segmented_raw,
+                        segmented_aspiration: isCrossEntryShim ? omitSlotKeys(d.segmented_aspiration, rawShimForms) : d.segmented_aspiration,
+                        segmented_reverse_aspiration: isCrossEntryShim ? omitSlotKeys(d.segmented_reverse_aspiration, rawShimForms) : d.segmented_reverse_aspiration,
+                        segmented_surface: isCrossEntryShim ? omitSlotKeys(d.segmented_surface, rawShimForms) : d.segmented_surface,
+                        shim_forms: isCrossEntryShim ? undefined : d.shim_forms,
                         tone1: tone1 || undefined,
                         tone2: tone2 || undefined,
                         alternate_spellings: alternateSpellings.length > 0 ? alternateSpellings : undefined,
@@ -620,10 +663,26 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                 const normalizedGlosses = Array.from(mergedGlossesMap.values());
 
                 const normalizedWordForms = conjugations.map((c: any) => {
-                    const surfaceSpelling = c['hierarchical-dict.json_surface_spelling'] || c['hierarchical-dict.json_practical'] || c.surface_spelling || undefined;
+                    const isRawShim = c['hierarchical-dict.json_is_shim'] === 'true' || c.is_shim === true || c.is_shim === 'true';
+                    const isCrossEntryShimForm = isRawShim && crossEntryShimWordIds.has(c.merged_id);
+                    const hasNonHdSource = Boolean(
+                        c['cn-app-dictionary.csv_Practical'] ||
+                        c['cn-app-dictionary.csv_Syllabary'] ||
+                        c['lily-dict.csv_Cherokee'] ||
+                        c['lily-dict.csv_Syllabary'] ||
+                        c['kirk-book-data.csv_Cherokee'] ||
+                        c['learning-to-use-the-cherokee-verb.csv_Cherokee']
+                    );
+                    if (isCrossEntryShimForm && !hasNonHdSource) {
+                        return null;
+                    }
+
+                    const surfaceSpelling = isCrossEntryShimForm
+                        ? undefined
+                        : (c['hierarchical-dict.json_surface_spelling'] || c['hierarchical-dict.json_practical'] || c.surface_spelling || undefined);
                     let translit = c['cn-app-dictionary.csv_Practical'] || c['lily-dict.csv_Cherokee'] || c['kirk-book-data.csv_Cherokee'] || c['learning-to-use-the-cherokee-verb.csv_Cherokee'] || '';
                     if (!translit && surfaceSpelling) translit = surfaceSpelling;
-                    if (!translit && c['hierarchical-dict.json_Cherokee']) translit = c['hierarchical-dict.json_Cherokee'].replace(/[-–—>]/g, '');
+                    if (!translit && !isCrossEntryShimForm && c['hierarchical-dict.json_Cherokee']) translit = c['hierarchical-dict.json_Cherokee'].replace(/[-–—>]/g, '');
 
                     let source = '';
                     if (c['cn-app-dictionary.csv_Practical'] || c['cn-app-dictionary.csv_Syllabary']) source = 'ced';
@@ -631,9 +690,11 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                     else if (c['kirk-book-data.csv_Cherokee']) source = 'kirk';
                     else if (c['lily-dict.csv_Source']) source = c['lily-dict.csv_Source'];
                     else if (c['lily-dict.csv_Cherokee'] || c['lily-dict.csv_Syllabary']) source = 'lily';
-                    else if (surfaceSpelling || c['hierarchical-dict.json_Cherokee']) source = 'ced';
+                    else if (!isCrossEntryShimForm && (surfaceSpelling || c['hierarchical-dict.json_Cherokee'])) source = 'ced';
 
-                    let surfaceSegments = c['hierarchical-dict.json_surface_segments'] || c.surface_segments || undefined;
+                    let surfaceSegments = isCrossEntryShimForm
+                        ? undefined
+                        : (c['hierarchical-dict.json_surface_segments'] || c.surface_segments || undefined);
                     if (typeof surfaceSegments === 'string' && surfaceSegments.trim()) {
                         try {
                             surfaceSegments = JSON.parse(surfaceSegments);
@@ -652,21 +713,22 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                         tone2: c['cn-app-dictionary.csv_Tone and length 2'] || c.tone2 || undefined,
                         tone1: c['cn-app-dictionary.csv_Tone and length 1'] || c.tone1 || undefined,
                         notes: c['cn-app-dictionary.csv_Translations'] || c['learning-to-use-the-cherokee-verb.csv_English'] || c['kirk-book-data.csv_English'] || '',
+                        ced_notes: (c['cn-app-dictionary.csv_Translations'] || '').trim() || undefined,
                         source: source,
                         audio: audioByConjugation[`${c.merged_id}_${c.normalized_key}`] || '',
                         root_slug: c.root_slug || c.slug || undefined,
                         slug: c.slug || c.root_slug || undefined,
-                        segmented_form: c['hierarchical-dict.json_Cherokee'] || c.segmented_form || undefined,
-                        segmented_name: c['hierarchical-dict.json_Segmented Form'] || c.segmented_name || undefined,
+                        segmented_form: isCrossEntryShimForm ? undefined : (c['hierarchical-dict.json_Cherokee'] || c.segmented_form || undefined),
+                        segmented_name: isCrossEntryShimForm ? undefined : (c['hierarchical-dict.json_Segmented Form'] || c.segmented_name || undefined),
                         surface_segments: surfaceSegments,
-                        segmented_raw: c['hierarchical-dict.json_segmented_raw'] || c.segmented_raw || undefined,
-                        segmented_aspiration: c['hierarchical-dict.json_segmented_aspiration'] || c.segmented_aspiration || undefined,
-                        segmented_reverse_aspiration: c['hierarchical-dict.json_segmented_reverse_aspiration'] || c.segmented_reverse_aspiration || undefined,
-                        segmented_surface: c['hierarchical-dict.json_segmented_surface'] || c.segmented_surface || undefined,
-                        is_shim: c['hierarchical-dict.json_is_shim'] === 'true' || c.is_shim === true || c.is_shim === 'true' || false,
-                        shim_class: c['hierarchical-dict.json_shim_class'] || c.shim_class || undefined
+                        segmented_raw: isCrossEntryShimForm ? undefined : (c['hierarchical-dict.json_segmented_raw'] || c.segmented_raw || undefined),
+                        segmented_aspiration: isCrossEntryShimForm ? undefined : (c['hierarchical-dict.json_segmented_aspiration'] || c.segmented_aspiration || undefined),
+                        segmented_reverse_aspiration: isCrossEntryShimForm ? undefined : (c['hierarchical-dict.json_segmented_reverse_aspiration'] || c.segmented_reverse_aspiration || undefined),
+                        segmented_surface: isCrossEntryShimForm ? undefined : (c['hierarchical-dict.json_segmented_surface'] || c.segmented_surface || undefined),
+                        is_shim: isCrossEntryShimForm ? false : isRawShim,
+                        shim_class: isCrossEntryShimForm ? undefined : (c['hierarchical-dict.json_shim_class'] || c.shim_class || undefined)
                     };
-                });
+                }).filter(Boolean);
 
                 // Synthesize Combined CED Verb Part B (_b) entries & forms
                 const partBEntries: any[] = [];
@@ -689,16 +751,21 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                     d.combined_part_b_id = partBId;
 
                     const wForms = formsByWord.get(parentId) || [];
+                    const is3sInfinitive = (fn: string) => (fn.startsWith('3s|') && fn.includes('infinitive')) || fn === 'infinitive';
+                    const is2sImperative = (fn: string) => (fn.startsWith('2s|') && fn.includes('imperative')) || fn === 'imperative';
                     const shimWForms = wForms.filter((wf: any) => {
                         if (wf.is_shim) return true;
                         const fn = (wf.form_name || '').toLowerCase();
-                        if ((fn.includes('infinitive') && shimFormsList.includes('infinitive')) || (fn.includes('imperative') && shimFormsList.includes('imperative'))) {
+                        if ((is3sInfinitive(fn) && shimFormsList.includes('infinitive')) || (is2sImperative(fn) && shimFormsList.includes('imperative'))) {
                             return true;
                         }
                         return false;
                     });
 
-                    const infForm = shimWForms.find((wf: any) => (wf.form_name || '').toLowerCase().includes('infinitive'));
+                    const infForm =
+                        shimWForms.find((wf: any) => wf.is_shim && is3sInfinitive((wf.form_name || '').toLowerCase())) ||
+                        shimWForms.find((wf: any) => is3sInfinitive((wf.form_name || '').toLowerCase())) ||
+                        shimWForms.find((wf: any) => wf.is_shim && (wf.form_name || '').toLowerCase().includes('infinitive'));
                     const hd = d.sources?.['hierarchical-dict.json'] || {};
 
                     const infTranslit = infForm?.translit || infForm?.surface_spelling || d.surface_forms?.infinitive || hd.surface_forms?.infinitive || '';
@@ -706,7 +773,7 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                     const isAutoSyl = !rawInfSyllabary && Boolean(infTranslit);
                     const finalSyllabary = rawInfSyllabary || (infTranslit ? transliterateToSyllabary(infTranslit, 'classic') : '');
 
-                    const infTranslation = (infForm?.notes || '').trim();
+                    const infTranslation = (infForm?.ced_notes || '').trim();
                     const hasInfDef = Boolean(infTranslation);
                     const finalDef = hasInfDef ? infTranslation : (d.Definition || d.definition || '');
                     const defSourceType: 'infinitive' | 'parent' = hasInfDef ? 'infinitive' : 'parent';
