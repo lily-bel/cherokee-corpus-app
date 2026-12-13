@@ -680,17 +680,50 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                     const surfaceSpelling = isCrossEntryShimForm
                         ? undefined
                         : (c['hierarchical-dict.json_surface_spelling'] || c['hierarchical-dict.json_practical'] || c.surface_spelling || undefined);
-                    let translit = c['cn-app-dictionary.csv_Practical'] || c['lily-dict.csv_Cherokee'] || c['kirk-book-data.csv_Cherokee'] || c['learning-to-use-the-cherokee-verb.csv_Cherokee'] || '';
-                    if (!translit && surfaceSpelling) translit = surfaceSpelling;
-                    if (!translit && !isCrossEntryShimForm && c['hierarchical-dict.json_Cherokee']) translit = c['hierarchical-dict.json_Cherokee'].replace(/[-–—>]/g, '');
 
+                    // Pick a single winning source per conjugation (ced -> lily -> kirk -> ltu -> hd)
+                    // so translit, syllabary, tone, notes, and source stay aligned to the same source.
                     let source = '';
-                    if (c['cn-app-dictionary.csv_Practical'] || c['cn-app-dictionary.csv_Syllabary']) source = 'ced';
-                    else if (c['learning-to-use-the-cherokee-verb.csv_Cherokee']) source = 'ltu';
-                    else if (c['kirk-book-data.csv_Cherokee']) source = 'kirk';
-                    else if (c['lily-dict.csv_Source']) source = c['lily-dict.csv_Source'];
-                    else if (c['lily-dict.csv_Cherokee'] || c['lily-dict.csv_Syllabary']) source = 'lily';
-                    else if (!isCrossEntryShimForm && (surfaceSpelling || c['hierarchical-dict.json_Cherokee'])) source = 'ced';
+                    let translit = '';
+                    let syllabary = '';
+                    let tone = '';
+                    let tone1: string | undefined = c.tone1 || undefined;
+                    let tone2: string | undefined = c.tone2 || undefined;
+                    let notes = '';
+
+                    if (c['cn-app-dictionary.csv_Practical'] || c['cn-app-dictionary.csv_Syllabary']) {
+                        source = 'ced';
+                        translit = c['cn-app-dictionary.csv_Practical'] || surfaceSpelling || '';
+                        syllabary = c['cn-app-dictionary.csv_Syllabary'] || '';
+                        tone1 = c['cn-app-dictionary.csv_Tone and length 1'] || tone1;
+                        tone2 = c['cn-app-dictionary.csv_Tone and length 2'] || tone2;
+                        tone = c['cn-app-dictionary.csv_Tone and length 1'] || '';
+                        notes = c['cn-app-dictionary.csv_Translations'] || '';
+                    } else if (c['lily-dict.csv_Cherokee'] || c['lily-dict.csv_Syllabary'] || c['lily-dict.csv_Source']) {
+                        source = c['lily-dict.csv_Source'] || 'lily';
+                        translit = c['lily-dict.csv_Cherokee'] || '';
+                        syllabary = c['lily-dict.csv_Syllabary'] || '';
+                        tone = c['lily-dict.csv_Tone'] || '';
+                        notes = c['lily-dict.csv_English'] || '';
+                    } else if (c['kirk-book-data.csv_Cherokee']) {
+                        source = 'kirk';
+                        translit = c['kirk-book-data.csv_Cherokee'] || '';
+                        syllabary = '';
+                        tone = c['kirk-book-data.csv_Tone'] || '';
+                        notes = c['kirk-book-data.csv_English'] || '';
+                    } else if (c['learning-to-use-the-cherokee-verb.csv_Cherokee'] || c['learning-to-use-the-cherokee-verb.csv_Syllabary']) {
+                        source = 'ltu';
+                        translit = c['learning-to-use-the-cherokee-verb.csv_Cherokee'] || '';
+                        syllabary = c['learning-to-use-the-cherokee-verb.csv_Syllabary'] || '';
+                        tone = '';
+                        notes = c['learning-to-use-the-cherokee-verb.csv_English'] || '';
+                    } else if (!isCrossEntryShimForm && (surfaceSpelling || c['hierarchical-dict.json_Cherokee'])) {
+                        source = 'ced';
+                        translit = surfaceSpelling || (c['hierarchical-dict.json_Cherokee'] ? c['hierarchical-dict.json_Cherokee'].replace(/[-–—>]/g, '') : '');
+                        syllabary = '';
+                        tone = '';
+                        notes = '';
+                    }
 
                     let surfaceSegments = isCrossEntryShimForm
                         ? undefined
@@ -706,13 +739,13 @@ export const PackageManagerProvider: React.FC<{ children: React.ReactNode }> = (
                     return {
                         word_index: c.merged_id,
                         form_name: c.normalized_key,
-                        syllabary: c['cn-app-dictionary.csv_Syllabary'] || c['lily-dict.csv_Syllabary'] || c['learning-to-use-the-cherokee-verb.csv_Syllabary'] || '',
+                        syllabary: syllabary,
                         translit: translit,
                         surface_spelling: surfaceSpelling,
-                        tone: c['cn-app-dictionary.csv_Tone and length 1'] || c['lily-dict.csv_Tone'] || c['kirk-book-data.csv_Tone'] || '',
-                        tone2: c['cn-app-dictionary.csv_Tone and length 2'] || c.tone2 || undefined,
-                        tone1: c['cn-app-dictionary.csv_Tone and length 1'] || c.tone1 || undefined,
-                        notes: c['cn-app-dictionary.csv_Translations'] || c['learning-to-use-the-cherokee-verb.csv_English'] || c['kirk-book-data.csv_English'] || '',
+                        tone: tone,
+                        tone2: tone2,
+                        tone1: tone1,
+                        notes: notes,
                         ced_notes: (c['cn-app-dictionary.csv_Translations'] || '').trim() || undefined,
                         source: source,
                         audio: audioByConjugation[`${c.merged_id}_${c.normalized_key}`] || '',
